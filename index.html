@@ -187,6 +187,12 @@ tr.changed td{background:color-mix(in srgb,var(--gold) 14%,transparent)!importan
 .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px}
 .ccard{display:flex;flex-direction:column;gap:2px;background:var(--bg2);border:1px solid var(--line);border-left:4px solid var(--red);border-radius:10px;padding:12px 14px;text-decoration:none}
 .ccard:hover{border-color:var(--red)}
+.laybar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
+.laybar .chip{border:1px solid var(--line);background:var(--bg2);color:inherit;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer}
+.laybar .chip.on{border-color:var(--red);background:rgba(225,6,0,.16)}
+.cctx{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.ccard.hasph{flex-direction:row;align-items:center;gap:12px}
+.ccph{flex:none;width:min(40%,150px);max-height:110px;object-fit:contain;border-radius:6px}
 .ccard b{font-size:16px}.cy{font-size:12px;color:var(--red2);font-weight:700}
 .cw{margin-top:6px;font-size:13px}
 .chead h1{display:flex;align-items:center;gap:10px;margin:4px 0}
@@ -1620,7 +1626,7 @@ async function applySeeds() {
 
 // ---------- snapshot (esporta / importa / URL) ----------
 function makeSnapshot() {
-  return { format: 'f1-historic', version: 1, exportedAt: new Date().toISOString(), seasons: D.seasons, drivers: D.drivers, cons: D.cons, circuits: D.circuits, enrich: D.enrich, photos: typeof PHOTOS !== 'undefined' ? PHOTOS : undefined, cardov: typeof CARDOV !== 'undefined' ? CARDOV : undefined, cardph: typeof CARDPH !== 'undefined' ? CARDPH : undefined, circinfo: typeof CIRCINFO !== 'undefined' ? CIRCINFO : undefined, circph: typeof CIRCPH !== 'undefined' ? CIRCPH : undefined, teamimg: typeof TEAMIMG !== 'undefined' ? TEAMIMG : undefined, uc: typeof UC !== 'undefined' ? UC : undefined, evlinks: typeof EVL !== 'undefined' ? EVL : undefined, teamlogo: typeof TEAMLOGO !== 'undefined' ? TEAMLOGO : undefined, fc: typeof FC !== 'undefined' ? FC : undefined };
+  return { format: 'f1-historic', version: 1, exportedAt: new Date().toISOString(), seasons: D.seasons, drivers: D.drivers, cons: D.cons, circuits: D.circuits, enrich: D.enrich, photos: typeof PHOTOS !== 'undefined' ? PHOTOS : undefined, cardov: typeof CARDOV !== 'undefined' ? CARDOV : undefined, cardph: typeof CARDPH !== 'undefined' ? CARDPH : undefined, circinfo: typeof CIRCINFO !== 'undefined' ? CIRCINFO : undefined, circph: typeof CIRCPH !== 'undefined' ? CIRCPH : undefined, circlay: typeof CIRCLAY !== 'undefined' ? CIRCLAY : undefined, teamimg: typeof TEAMIMG !== 'undefined' ? TEAMIMG : undefined, uc: typeof UC !== 'undefined' ? UC : undefined, evlinks: typeof EVL !== 'undefined' ? EVL : undefined, teamlogo: typeof TEAMLOGO !== 'undefined' ? TEAMLOGO : undefined, fc: typeof FC !== 'undefined' ? FC : undefined };
 }
 async function applySnapshot(o) {
   if (!o || !['f1-historic', 'f1-storico'].includes(o.format)) throw new Error('File non riconosciuto: serve un export di questa app');
@@ -1631,6 +1637,7 @@ async function applySnapshot(o) {
   Object.assign(D.drivers, o.drivers || {}); Object.assign(D.cons, o.cons || {}); Object.assign(D.circuits, o.circuits || {});
   if (o.circinfo && typeof CIRCINFO !== 'undefined') { Object.assign(CIRCINFO, o.circinfo); await Store.set('circinfo', CIRCINFO); }
   if (o.circph && typeof CIRCPH !== 'undefined') { Object.assign(CIRCPH, o.circph); await Store.set('circph', CIRCPH); }
+  if (o.circlay && typeof CIRCLAY !== 'undefined') { Object.assign(CIRCLAY, o.circlay); await Store.set('circlay', CIRCLAY); }
   if (o.cardph && typeof CARDPH !== 'undefined') { Object.assign(CARDPH, o.cardph); await Store.set('cardph', CARDPH); }
   if (o.photos && typeof PHOTOS !== 'undefined') { Object.assign(PHOTOS, o.photos); await Store.set('photos', PHOTOS); }
   if (o.cardov && typeof CARDOV !== 'undefined') { Object.assign(CARDOV, o.cardov); try { localStorage.setItem('f1h-cardov', JSON.stringify(CARDOV)); } catch (e) {} }
@@ -2945,6 +2952,8 @@ const flagImg = iso => {
 const natFlag = n => { const iso = NAT_ISO[n] || CTY_ISO[n]; return iso ? `<span class="nat" title="${esc(natIt(n))}">${flagImg(iso)}</span>` : `<span class="nat">${esc(natIt(n))}</span>`; };
 const ctyFlag = c => `<span class="nat">${flagImg(CTY_ISO[c] || NAT_ISO[c])}${esc(ctyIt(c))}</span>`;
 const ctyIt = c => COUNTRY[c] || c || '';
+// bandiera (emoji) di una nazione, per i menu a tendina
+const ctyFlagE = c => { const iso = CTY_ISO[c]; return iso && /^[a-z]{2}$/i.test(iso) ? String.fromCodePoint(...iso.toUpperCase().split('').map(ch => 127397 + ch.charCodeAt(0))) + ' ' : ''; };
 const circName = id => (D.circuits[id] || {}).name || id || '';
 const dFlag = d => { const n = D.drivers[d]?.nat, iso = NAT_ISO[n] || CTY_ISO[n]; return iso ? `<span class="nat dnat" title="${esc(natIt(n))}">${flagImg(iso)}</span>` : ''; };
 const cFlag = c => { const n = D.cons[c]?.nat, iso = NAT_ISO[n] || CTY_ISO[n]; return iso ? `<span class="nat dnat" title="${esc(natIt(n))}">${flagImg(iso)}</span>` : ''; };
@@ -3668,13 +3677,19 @@ function pageYear(main, y) {
   }
   const tab = tabState.year || 'class';
   const yrNav = yearNav(y);
-  const TABS = [['class', 'Classifiche'], ['entry', 'Scuderie e Piloti'], ['races', 'Gare'], ['ev', 'Eventi salienti'], ['ovrd', 'OVR Piloti'], ['forze', 'OVR Scuderie'], ['reg', 'Regolamento']];
+  const TABS = [['class', 'Classifiche'], ['entry', 'Scuderie e Piloti'], ['pts', 'Punti'], ['races', 'Gare'], ['ev', 'Eventi salienti'], ['ovrd', 'OVR Piloti'], ['forze', 'OVR Scuderie'], ['reg', 'Regolamento']];
   main.innerHTML = `${yrNav}<div class="yearhead"><h1 style="margin:0">Stagione ${y}</h1>
    ${yi.complete ? '' : '<span class="tag win">In corso</span>'}${D.seasons[y] && D.seasons[y].src === 'f1api' ? '<span class="tag team" title="Stagione scaricata da f1api.dev">f1api.dev</span>' : ''}${D.seasons[y] && D.seasons[y].src === 'excel' ? '<span class="tag team" title="Stagione caricata da un file Excel">Excel</span>' : ''}${D.seasons[y] && D.seasons[y].manual ? '<span class="tag pod" title="Gare inserite a mano da formula1.com: tocca Riscarica per la stagione completa">Dati parziali da formula1.com</span>' : ''}<button class="btn sm" id="reYear" title="Scarica di nuovo questa stagione da Jolpica">↻ Riscarica</button></div>
    <div class="tabs menutabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div><div id="yc"></div>
    <div class="card xlcard"><h2 style="margin-top:0">Excel della stagione ${y}</h2><p class="small mut">Esporta la stagione in un file Excel per correggerla o completarla (risultati, qualifiche, eventi, pilota del giorno…) e poi ricaricala qui.</p><div class="row"><button class="btn" id="xlE">Esporta Excel</button><label class="btn pri">Carica Excel<input type="file" id="xlI" accept=".xlsx" hidden></label></div><div id="xlMsg" class="small"></div></div>`;
   bindYearNav(main);
-  main.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tabState.year = b.dataset.tab; pageYear(main, y); });
+  main.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+    // cambio foglio: resta nella stessa posizione della pagina (e della barra dei fogli)
+    const sy = scrollY, mt = main.querySelector('.menutabs'), sl = mt ? mt.scrollLeft : 0;
+    main.style.minHeight = main.offsetHeight + 'px'; tabState.year = b.dataset.tab; pageYear(main, y);
+    const mt2 = main.querySelector('.menutabs'); if (mt2) mt2.scrollLeft = sl;
+    scrollTo(0, sy); requestAnimationFrame(() => { main.style.minHeight = ''; scrollTo(0, Math.min(sy, document.documentElement.scrollHeight - innerHeight)); });
+  });
   $('#xlE').onclick = () => downloadYearXlsx(y);
   $('#xlI').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) doXlImport(f, y, $('#xlMsg')); };
   $('#reYear').onclick = e => { e.target.disabled = true; e.target.textContent = 'In coda…'; queueYears([y]); };
@@ -3682,6 +3697,7 @@ function pageYear(main, y) {
   if (tab === 'class') { yc.innerHTML = yearClass(yi) + yearAwards(yi); bindYearAwards(yc); }
   else if (tab === 'entry') yc.innerHTML = yearEntry(yi);
   else if (tab === 'races') yc.innerHTML = yearRaces(yi);
+  else if (tab === 'pts') yearPts(yc, yi);
   else if (tab === 'reg') yc.innerHTML = yearReg(yi);
   else if (tab === 'forze') yc.innerHTML = yearForces(yi);
   else if (tab === 'ovrd') { yc.innerHTML = yearDrvOvr(yi); if (!WET) ensureWet().then(() => { if (tabState['y' + yi.y] === 'ovrd' || document.querySelector('#yc .ovrdtb')) yc.innerHTML = yearDrvOvr(yi); }); }
@@ -3780,6 +3796,54 @@ function dyCell(o, k, y) {
   return zn(v || 0);
 }
 const dySv = (o, k) => k === 'pos' ? (o.pos ?? '') : (o[k] ?? '');
+// foglio Punti: punti di piloti e scuderie in un periodo di gare a scelta
+function yearPts(yc, yi) {
+  const y = yi.y, rs = yi.races.filter(r => r.done);
+  if (!rs.length) { yc.innerHTML = '<div class="card"><p class="mut">Nessuna gara disputata in questa stagione.</p></div>'; return; }
+  const st = tabState['pts' + y] || (tabState['pts' + y] = { a: rs[0].r, b: rs[rs.length - 1].r, spr: true });
+  const flagE = iso => iso && /^[a-z]{2}$/i.test(iso) ? String.fromCodePoint(...iso.toUpperCase().split('').map(ch => 127397 + ch.charCodeAt(0))) + ' ' : '';
+  const cty = r => (D.circuits[r.circ] || {}).country || '';
+  const opt = v => rs.map(r => { const c = cty(r); return `<option value="${r.r}"${r.r === v ? ' selected' : ''}>${flagE(CTY_ISO[c])}${esc(r.name)}</option>`; }).join('');
+  const sprOn = yi.hasSprint && st.spr, best = y >= 1958 && y < 1979;
+  const sel = rs.filter(r => r.r >= Math.min(st.a, st.b) && r.r <= Math.max(st.a, st.b));
+  const D_ = {}, C_ = {};
+  const dd = (d, c) => D_[d] || (D_[d] = { d, cs: [], pts: 0, gp: 0, sp: 0, n: 0, w: 0, pod: 0 });
+  const cc = c => C_[c] || (C_[c] = { c, pts: 0, gp: 0, sp: 0, w: 0, pod: 0 });
+  for (const r of sel) {
+    const add = (list, k) => {
+      const cb = {};
+      for (const x of list) {
+        const o = dd(x.d); if (x.c && !o.cs.includes(x.c)) o.cs.push(x.c);
+        const pt = +x.pts || 0; o[k] += pt; o.pts += pt;
+        if (k === 'gp') { o.n++; if (x.p === 1) o.w++; if (x.p >= 1 && x.p <= 3) o.pod++; }
+        if (x.c) { const t = cc(x.c); if (best) cb[x.c] = Math.max(cb[x.c] || 0, pt); else { t[k] += pt; t.pts += pt; } if (k === 'gp') { if (x.p === 1) t.w++; if (x.p >= 1 && x.p <= 3) t.pod++; } }
+      }
+      if (best) for (const [c, pt] of Object.entries(cb)) { const t = cc(c); t[k] += pt; t.pts += pt; }
+    };
+    add(r.res, 'gp'); if (sprOn && r.spr && r.spr.length) add(r.spr, 'sp');
+  }
+  const ord = (a, b) => b.pts - a.pts || b.w - a.w || b.pod - a.pod;
+  const dl_ = Object.values(D_).sort(ord), cl_ = Object.values(C_).sort(ord);
+  const pos = (l, i) => i && l[i].pts === l[i - 1].pts ? '=' : i + 1;
+  const spTh = sprOn ? '<th class="n" title="Punti nei Gran Premi">Punti gare</th><th class="n" title="Punti nelle Sprint">Punti Sprint</th>' : '';
+  const spTd = e => sprOn ? `<td class="n">${fmtPts(e.gp)}</td><td class="n">${fmtPts(e.sp)}</td>` : '';
+  const dt = `<table class="t sortt"><thead><tr><th class="n">Pos.</th><th>Pilota</th><th>Scuderia</th><th class="n">Punti</th>${spTh}<th class="n">Gare</th><th class="n">Vitt.</th><th class="n">Podi</th></tr></thead><tbody>${dl_.map((e, i) => `<tr><td class="n">${pos(dl_, i)}</td><td data-sv="${esc(surnameKey(e.d))}">${dl(e.d)}</td><td>${e.cs.map(cl).join(' / ')}</td><td class="n"><b>${fmtPts(e.pts)}</b></td>${spTd(e)}<td class="n">${e.n}</td><td class="n">${e.w}</td><td class="n">${e.pod}</td></tr>`).join('')}</tbody></table>`;
+  const ct = `<table class="t sortt"><thead><tr><th class="n">Pos.</th><th>Scuderia</th><th class="c timgcol"></th><th class="n">Punti</th>${spTh}<th class="n">Vitt.</th><th class="n">Podi</th></tr></thead><tbody>${cl_.map((e, i) => `<tr><td class="n">${pos(cl_, i)}</td><td><span class="cnat">${cFlag(e.c)}${cl(e.c)}</span></td><td class="c timgcol">${teamImg(e.c, y, 18)}</td><td class="n"><b>${fmtPts(e.pts)}</b></td>${spTd(e)}<td class="n">${e.w}</td><td class="n">${e.pod}</td></tr>`).join('')}</tbody></table>`;
+  yc.innerHTML = `<div class="card"><h2 style="margin-top:0">Punti nel periodo</h2>
+   <p class="small mut">Scegli la prima e l'ultima gara: le tabelle sommano i punti fatti da ogni pilota e scuderia in quelle gare.</p>
+   <div class="row"><label>Dalla gara <select id="ptA">${opt(st.a)}</select></label><label>Alla gara <select id="ptB">${opt(st.b)}</select></label>
+   ${yi.hasSprint ? `<label><input type="checkbox" id="ptS"${st.spr ? ' checked' : ''}> Includi le Sprint</label>` : ''}
+   <button class="btn sm" id="ptAll">Tutta la stagione</button></div>
+   <p class="small" style="margin:8px 0 0"><b>${sel.length}</b> ${sel.length === 1 ? 'gara' : 'gare'}: ${esc(sel[0].name)}${sel.length > 1 ? ' → ' + esc(sel[sel.length - 1].name) : ''}</p>
+   ${best ? '<p class="small mut" style="margin:4px 0 0">In questa stagione ogni scuderia prendeva solo i punti della sua vettura meglio piazzata in ogni gara.</p>' : ''}
+   ${y < 1991 ? '<p class="small mut" style="margin:4px 0 0">Sono sommati tutti i punti, senza scartare i risultati peggiori come faceva il regolamento di allora.</p>' : ''}</div>
+   <div class="grid2"><div class="card"><h2 style="margin-top:0">Piloti</h2><div class="scroll">${dt}</div></div>${y >= 1958 ? `<div class="card"><h2 style="margin-top:0">Scuderie</h2><div class="scroll">${ct}</div></div>` : ''}</div>`;
+  const re = () => { const sy = scrollY; yearPts(yc, yi); scrollTo(0, sy); };
+  yc.querySelector('#ptA').onchange = e => { st.a = +e.target.value; re(); };
+  yc.querySelector('#ptB').onchange = e => { st.b = +e.target.value; re(); };
+  const sp = yc.querySelector('#ptS'); if (sp) sp.onchange = e => { st.spr = e.target.checked; re(); };
+  yc.querySelector('#ptAll').onclick = () => { st.a = rs[0].r; st.b = rs[rs.length - 1].r; re(); };
+}
 function yearClass(yi) {
   const y = yi.y;
   const dst = yearDst(yi);
@@ -5172,10 +5236,10 @@ function pageCircuits(main) {
     const html = show.map(c => {
       const items = by[c].filter(o => !q || normName(o.C.name + o.C.loc + c + ctyIt(c) + o.gp).includes(q));
       if (!items.length) return '';
-      return `<h2 class="ch">${flagImg(CTY_ISO[c])} ${esc(ctyIt(c))}</h2><div class="cgrid">${items.map(o => `<a class="ccard" href="#circuito-${esc(o.ci.id)}">
+      return `<h2 class="ch">${flagImg(CTY_ISO[c])} ${esc(ctyIt(c))}</h2><div class="cgrid">${items.map(o => `<a class="ccard${circLatestPh(o.ci.id) ? ' hasph' : ''}" href="#circuito-${esc(o.ci.id)}"><span class="cctx">
         <span class="cy">${o.first}${o.lastY > o.first ? '–' + o.lastY : ''} · ${editions(o.n)}</span>
         <b>${esc(o.gp)}</b><span>${esc(o.C.name)}</span><span class="mut">${esc(o.C.loc)}</span>
-        ${o.last ? `<span class="cw">Ultimo vincitore: <b>${esc(dName(o.last.podium[0][0]?.d))}</b> (${o.last.y})</span>` : '<span class="cw mut">Nessuna gara disputata</span>'}</a>`).join('')}</div>`;
+        ${o.last ? `<span class="cw">Ultimo vincitore: <b>${esc(dName(o.last.podium[0][0]?.d))}</b> (${o.last.y})</span>` : '<span class="cw mut">Nessuna gara disputata</span>'}</span>${circLatestPh(o.ci.id) ? `<img class="ccph" src="${esc(circLatestPh(o.ci.id))}" alt="" loading="lazy">` : ''}</a>`).join('')}</div>`;
     }).join('');
     $('#cl').innerHTML = html || (q ? '<p class="mut">Nessun circuito trovato.</p>' : '<p class="mut">Scegli un continente per vedere nazioni e circuiti, oppure cerca un circuito. Puoi anche toccare un punto sulla mappa.</p>');
   };
@@ -5458,7 +5522,7 @@ const TOUR = [
   { go: () => { const op = () => { $('nav.menu').classList.add('open'); $('#menubtn').setAttribute('aria-expanded', 'true'); document.body.classList.add('navopen'); }; if (location.hash.slice(1) !== 'home') location.hash = 'home'; setTimeout(op, 150); }, sel: 'nav.menu', scroll: 1, allow: '.tour-nessuno', pit: 'auto', t: 'Il menu', x: 'Da qui raggiungi tutte le schermate: Home, Cerca avvenimenti, Confronta, Circuiti, Stagioni, Record, gli <b>Storici</b> e gli <b>Albi d\'oro</b> (che si aprono con ▾), What If?, Prediction e Impostazioni.' },
   { go: () => tourMenu('anno'), sel: 'nav.menu a[data-p="anno"]', clickSel: 1, hint: 'Tocca Stagioni', pit: 'auto', t: 'Apri Stagioni', x: 'Dal menu tocca <b>Stagioni</b> evidenziato.' },
   { p: 'anno', sel: '.years a:not(.nodata)', clickSel: 1, hint: 'Tocca la stagione', pit: 'auto', t: 'Stagioni', x: 'Qui trovi tutte le stagioni dal 1950 a oggi, ognuna con i primi tre di piloti e scuderie e chi ha vinto i titoli. Tocca la stagione evidenziata per aprirla.' },
-  { go: () => tourYear(), sel: '.menutabs', from: '.yearnav', allow: '.menutabs [data-tab]', advance: 'click', hint: 'Cambia pagina', pit: 'ok', t: 'La schermata della stagione', x: 'In alto c\'è la barra per muoverti tra le stagioni, poi il titolo e le pagine della stagione: <b>Classifiche</b>, <b>Scuderie e Piloti</b>, <b>Gare</b>, <b>Eventi salienti</b>, <b>OVR Piloti</b>, <b>OVR Scuderie</b> e <b>Regolamento</b>. Prova tu: tocca una pagina.' },
+  { go: () => tourYear(), sel: '.menutabs', from: '.yearnav', allow: '.menutabs [data-tab]', advance: 'click', hint: 'Cambia pagina', pit: 'ok', t: 'La schermata della stagione', x: 'In alto c\'è la barra per muoverti tra le stagioni, poi il titolo e le pagine della stagione: <b>Classifiche</b>, <b>Scuderie e Piloti</b>, <b>Punti</b>, <b>Gare</b>, <b>Eventi salienti</b>, <b>OVR Piloti</b>, <b>OVR Scuderie</b> e <b>Regolamento</b>. Prova tu: tocca una pagina.' },
   { go: () => tourYear(), sel: '.menutabs', noSpot: 1, scroll: 1, allow: '.menutabs [data-tab]', pit: 'ok', t: () => 'Pagina ' + tourYTab()[0], x: () => tourYTab()[1] + '<br><span class="small mut">Puoi cambiare pagina per vedere cosa contiene ognuna.</span>' },
   { go: () => tourYear(), sel: '.yearnav', allow: '.yearnav .ynb, #ynSel, .menutabs [data-tab]', pit: 'ok', t: 'Da una stagione all\'altra', x: 'Con <b>◀</b> e <b>▶</b> passi alla stagione precedente o successiva, restando sulla stessa pagina; dal menu al centro scegli direttamente l\'anno. <b>☰ Stagioni</b> ti riporta all\'elenco di tutte le stagioni.' },
   { go: () => tourMenu('', 'albo'), sel: 'nav.menu [data-navgrp="albo"]', clickSel: 1, wait: 300, hint: 'Tocca Albo d\'oro', pit: 'auto', t: 'Apri Albo d\'oro', x: 'Dal menu tocca <b>Albo d\'oro</b> evidenziato: si aprono le sue voci.' },
@@ -5500,6 +5564,7 @@ function tourYTab() {
   return ({
     class: ['Classifiche', 'La classifica <b>Piloti</b> e quella <b>Scuderie</b> con i punti e il risultato di ogni gara, e sotto i <b>Premi della stagione</b>.'],
     entry: ['Scuderie e Piloti', 'Tutte le scuderie della stagione con vettura, motorista e gomme, e i loro piloti con numero e sigla.'],
+    pts: ['Punti', 'Scegli la prima e l\'ultima gara di un periodo: le tabelle sommano i punti fatti da ogni pilota e scuderia in quelle gare (con o senza le Sprint).'],
     races: ['Gare', 'Il calendario: per ogni gara circuito, data, giri, podio, pole, giro più veloce, Driver of the Day e sosta più veloce; sotto le gare Sprint quando ci sono.'],
     ev: ['Eventi salienti', 'I momenti salienti di tutte le gare della stagione, gara per gara.'],
     ovrd: ['OVR Piloti', 'La valutazione (OVR) di ogni pilota nella stagione, con le singole voci, e sotto le <b>carte dei piloti</b>.'],
@@ -5649,6 +5714,11 @@ function pageSettings(main, dataPage) {
    <p class="small">Scarica penalità (con il motivo), incidenti, bandiere, safety car, ritardi, pioggia e i tempi da fermo dei pit stop (dalla gara di Austin 2024) di qualifiche, Sprint e gara per tutte le gare che hai già scaricato. OpenF1 ha questi dati solo dal 2023 in poi.</p>
    <div id="rcwrap">${rcInfo()}</div>
    <div class="row"><button class="btn pri" id="rcAll">Scarica le gare mancanti</button><button class="btn" id="rcForce">Riscarica tutte</button><button class="btn" id="rcStop" ${RC.running ? '' : 'hidden'}>Ferma</button></div></div>
+  <div class="card"><h2 style="margin-top:0">Aggiorna carte</h2>
+   <p class="small">Ricalcola i valori delle <b>carte pilota</b> e delle <b>carte scuderia</b> (OVR e singole voci) dell'anno scelto con i dati più recenti: risultati, qualifiche e gare sul bagnato (dal 2023 controlla anche la pioggia su OpenF1). Le modifiche fatte a mano con ✎ restano.</p>
+   <div class="row"><label>Anno <select id="acYear">${yearOpts(M && M.lastYear || CUR_YEAR)}</select></label>
+   <button class="btn pri" id="acGo">Aggiorna carte</button></div>
+   <div id="acMsg" class="small" style="margin-top:8px"></div></div>
   <div class="card"><h2 style="margin-top:0">Excel per anno</h2>
    <p class="small">Puoi caricare un file Excel (.xlsx) per ogni stagione con gare, risultati, sprint, qualifiche, classifiche, piloti e scuderie (vettura, motorista, gomme). Per avere il formato giusto scarica il modello: se l'anno ha già dei dati, il file li contiene e puoi correggerli o completarli.</p>
    <div class="row"><label>Anno <select id="xlYear">${yearOpts(M && M.lastYear || CUR_YEAR)}</select></label>
@@ -5684,11 +5754,12 @@ function pageSettings(main, dataPage) {
   // Impostazioni: solo App, Aspetto e Ripristino + voce Gestione dati; Gestione dati: tutto il resto
   { const keep = /^(App|Aspetto|Tutorial|Ripristino|Contatti)$/;
     main.querySelectorAll(':scope > .card').forEach(c => { const t = (c.querySelector('h2') || {}).textContent || ''; c.hidden = dataPage ? keep.test(t.trim()) : !keep.test(t.trim()); });
-    if (dataPage) { const dl = [...main.querySelectorAll(':scope > .card')].find(c => ((c.querySelector('h2') || {}).textContent || '').trim() === 'Scarica anno per anno'); if (dl) main.appendChild(dl); const cs = [...main.querySelectorAll(':scope > .card')], ttl = c => ((c.querySelector('h2') || {}).textContent || '').trim(), xl = cs.find(c => ttl(c) === 'Excel per anno'), da = cs.find(c => ttl(c) === 'Dati'); if (xl && da) da.after(xl); const bk = cs.find(c => ttl(c) === 'Backup e altri dispositivi'); if (bk && da) da.after(bk); const gh = cs.find(c => ttl(c) === 'Carica dati da GitHub'); if (gh && da) da.after(gh); }
+    if (dataPage) { const dl = [...main.querySelectorAll(':scope > .card')].find(c => ((c.querySelector('h2') || {}).textContent || '').trim() === 'Scarica anno per anno'); if (dl) main.appendChild(dl); const cs = [...main.querySelectorAll(':scope > .card')], ttl = c => ((c.querySelector('h2') || {}).textContent || '').trim(), xl = cs.find(c => ttl(c) === 'Excel per anno'), da = cs.find(c => ttl(c) === 'Dati'); if (xl && da) da.after(xl); const bk = cs.find(c => ttl(c) === 'Backup e altri dispositivi'); if (bk && da) da.after(bk); const gh = cs.find(c => ttl(c) === 'Carica dati da GitHub'); if (gh && da) da.after(gh); const ac = cs.find(c => ttl(c) === 'Aggiorna carte'); if (ac && xl) xl.before(ac); }
     if (dataPage) main.querySelector('h1').insertAdjacentHTML('beforebegin', '<p class="small" style="margin:0 0 6px"><a class="lk" href="#impostazioni">← Impostazioni</a></p>');
     else main.insertAdjacentHTML('beforeend', `<a class="card setlink" href="#gestione-dati"><span class="setli">🗂️</span><span><b>Gestione dati</b><span class="small mut">Download delle stagioni, giri in testa, direzione gara, Excel, foto e immagini, vetture e motoristi, F1DB, backup</span></span><span class="setarr">›</span></a>`); }
   if ($('#bInst')) $('#bInst').onclick = doInstall;
   $('#xlExp').onclick = () => downloadYearXlsx(+$('#xlYear').value);
+  $('#acGo').onclick = () => updateCards(+$('#acYear').value, $('#acGo'), $('#acMsg'));
   $('#bulkImg').onchange = async e => { const fs = [...e.target.files]; if (!fs.length) return; const m = $('#bulkMsg'); m.innerHTML = `Elaboro ${fs.length} immagini…`;
     const r = await bulkImages(fs, (i, n) => { m.innerHTML = `Elaboro ${i}/${n}…`; }); e.target.value = '';
     m.innerHTML = `<b>${r.ok.length} immagini caricate</b>${r.ok.length ? '<ul style="margin:4px 0;padding-left:18px">' + r.ok.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : ''}${r.bad.length ? `<div style="color:#ff8080;margin-top:4px">Non riconosciute (${r.bad.length}):</div><ul style="margin:4px 0;padding-left:18px">${r.bad.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`; };
@@ -5764,6 +5835,21 @@ async function loadEmbedded() {
   } catch (e) { return false; }
 }
 // importa tutti i file F1History_*.json presenti nel repository GitHub (pubblico)
+// ricalcola le carte (piloti e scuderie) di un anno: aggiorna la pioggia da OpenF1 e svuota i valori già calcolati
+async function updateCards(y, btn, msg) {
+  const yi = M && M.yi[y]; if (!yi || !yi.races.some(r => r.done)) { msg.textContent = `Nessuna gara disputata nel ${y}: non ci sono carte da aggiornare.`; return; }
+  btn.disabled = true; let miss = 0;
+  try {
+    if (y >= 2023) {
+      const rs = yi.races.filter(r => r.done);
+      for (const [i, r] of rs.entries()) { msg.textContent = `Controllo la pioggia su OpenF1: ${r.name || r.key} (${i + 1}/${rs.length})…`; try { await loadOF1(r, false); } catch (e) { miss = rs.length - i; break; } }   // OpenF1 non raggiungibile: non insiste sulle altre gare
+    }
+    WET = null; await ensureWet(); RATM = null; CRM = null; EXPMM = null;
+    const nd = Object.keys(yearRatings(y)).length, nc = Object.keys(carRatings(y)).length;
+    msg.innerHTML = `✓ Carte del ${y} aggiornate: ${nd} piloti e ${nc} scuderie.` + (miss ? ` <span class="mut">(OpenF1 non raggiungibile per ${miss} gare: per quelle la pioggia resta quella già salvata)</span>` : '');
+  } catch (e) { msg.textContent = 'Errore: ' + e.message; }
+  btn.disabled = false;
+}
 async function ghImport(onlyNew, prog) {
   const repo = (SET.ghRepo || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, '').replace(/\/+$/, '');
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('Scrivi il repository come utente/nome, es. AleVilla16/F1-History');
@@ -5817,7 +5903,7 @@ Sync.onSeason = () => {
   }, 1500);
 };
 // ---------- PWA ----------
-const APP_VERSION = '2.196.0';
+const APP_VERSION = '2.205.0';
 let deferredPrompt = null;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 async function doInstall() {
@@ -6231,8 +6317,50 @@ function yearDrvOvr(yi) {
 // ---------- scheda circuito: dati, foto, statistiche ----------
 // dati del circuito inseriti a mano: CIRCINFO[id] = { len, turns, dir, drs, sc, ovt, pit, tech, prev }
 let CIRCINFO = {}, CIRCPH = {};
-async function loadCircInfo() { try { CIRCINFO = (await Store.get('circinfo')) || {}; } catch (e) { CIRCINFO = {}; } try { CIRCPH = (await Store.get('circph')) || {}; } catch (e) { CIRCPH = {}; } }
-const saveCircInfo = () => Store.set('circinfo', CIRCINFO), saveCircPh = () => Store.set('circph', CIRCPH);
+// layout del tracciato: CIRCLAY[id] = [{ k, name, from, to (null = oggi), info: {campi come CIRCINFO}, ph }]
+let CIRCLAY = {};
+async function loadCircInfo() { try { CIRCINFO = (await Store.get('circinfo')) || {}; } catch (e) { CIRCINFO = {}; } try { CIRCPH = (await Store.get('circph')) || {}; } catch (e) { CIRCPH = {}; } try { CIRCLAY = (await Store.get('circlay')) || {}; } catch (e) { CIRCLAY = {}; } }
+const saveCircInfo = () => Store.set('circinfo', CIRCINFO), saveCircPh = () => Store.set('circph', CIRCPH), saveCircLay = () => Store.set('circlay', CIRCLAY);
+const circLays = id => (CIRCLAY[id] && CIRCLAY[id].length ? CIRCLAY[id].slice().sort((a, b) => a.from - b.from || (a.to || 9999) - (b.to || 9999)) : null);
+const layIn = (L, y) => y >= L.from && (!L.to || y <= L.to);
+const layPeriod = L => `${L.from}–${L.to || 'oggi'}`;
+// layout mostrato: quello scelto, altrimenti quello in uso nell'ultima edizione, altrimenti l'ultimo
+function circLaySel(id) {
+  const ls = circLays(id); if (!ls) return null;
+  const k = (tabState.circLay || {})[id], ci = M.circ[id], lastY = ci && ci.races.length ? Math.max(...ci.races.map(r => r.y)) : CUR_YEAR;
+  return ls.find(L => L.k === k) || ls.filter(L => layIn(L, lastY)).pop() || ls[ls.length - 1];
+}
+// immagine più recente del circuito (dal layout più recente che ne ha una)
+function circLatestPh(id) {
+  const ls = circLays(id); if (!ls) return CIRCPH[id] || null;
+  const w = ls.filter(L => L.ph).sort((a, b) => (b.to || 9999) - (a.to || 9999) || b.from - a.from)[0];
+  return w ? w.ph : null;
+}
+// nuovo layout: periodo e nome; la prima volta i dati e la foto attuali diventano il primo layout
+function openLayNew(id, done) {
+  const ci = M.circ[id], ys = ci.races.map(r => r.y), first = Math.min(...ys), ls = circLays(id) || [];
+  showModal(`<h2 style="margin-top:0">Nuovo layout del tracciato</h2>
+   <p class="small mut" style="margin-top:-6px">Indica in quali anni è stato usato. Poi potrai inserire i suoi dati e la sua immagine.${ls.length ? '' : ' I dati e la foto che hai già inserito diventano il primo layout (puoi cambiarne nome e periodo).'}</p>
+   <div class="cegrid"><label><span>Nome</span><input id="lyN" value="Layout ${ls.length ? ls.length + 1 : 2}"></label>
+   <label><span>Dal (anno)</span><input id="lyA" type="number" min="1950" max="${CUR_YEAR + 5}" value="${Math.max(first, CUR_YEAR)}"></label>
+   <label><span>Al (anno, vuoto = oggi)</span><input id="lyB" type="number" min="1950" max="${CUR_YEAR + 5}" placeholder="oggi"></label></div>
+   <p id="lyMsg" class="small" style="color:var(--red2)"></p>
+   <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="lyNo">Annulla</button><button class="btn pri" id="lyOk">Crea layout</button></div>`);
+  $('#lyNo').onclick = closeModal;
+  $('#lyOk').onclick = async () => {
+    const a = +$('#lyA').value, bv = $('#lyB').value.trim(), b = bv ? +bv : null, name = $('#lyN').value.trim() || 'Layout';
+    if (!a || a < 1950 || (b && b < a)) { $('#lyMsg').textContent = 'Controlla gli anni: “Dal” deve essere un anno e “Al” non può essere prima di “Dal”.'; return; }
+    const list = CIRCLAY[id] = CIRCLAY[id] || [];
+    if (!list.length) { const base = { ...(CIRCINFO[id] || {}) }; delete base.mod; list.push({ k: 'l' + Date.now().toString(36) + 'a', name: 'Layout 1', from: first, to: null, info: base, ph: CIRCPH[id] || null }); }
+    const N = { k: 'l' + Date.now().toString(36), name, from: a, to: b, info: {}, ph: null };
+    for (const L of list) {   // accorcia i periodi degli altri layout che si sovrappongono
+      if (!(L.from <= (b || 9999) && (L.to || 9999) >= a)) continue;
+      if (L.from < a) L.to = a - 1; else if (b && (!L.to || L.to > b)) L.from = b + 1;
+    }
+    list.push(N); (tabState.circLay = tabState.circLay || {})[id] = N.k;
+    await saveCircLay(); closeModal(); tabState.circEdit = id; done();
+  };
+}
 // anteprime Pirelli 2026 ("Emotions & Numbers"), abbinate al nome del Gran Premio
 const PIRELLI = 'https://www.pirelli.com/global/it-it/emotions-and-numbers/';
 const PIRELLI_2026 = [[/australia/i, 'formula-1-qatar-airways-australian-grand-prix-2026-188816/'], [/chin/i, 'formula-1-heineken-chinese-grand-prix-2026-189265/'], [/japan|giappon/i, 'formula-1-aramco-japanese-grand-prix-2026-190589/'], [/miami/i, 'formula-1-cryptocom-miami-grand-prix-2026-191888/'], [/canad/i, 'formula-1-lenovo-grand-prix-du-canada-2026-193220/'], [/monaco/i, 'formula-1-louis-vuitton-grand-prix-de-monaco-2026-193971/'], [/barcelon|catalun/i, 'formula-1-msc-cruises-gran-premio-de-barcelona-catalunya-2026-194213/'], [/austria/i, 'formula-1-lenovo-austrian-grand-prix-2026-194618/'], [/british|gran bretagna/i, 'formula-1-pirelli-british-grand-prix-2026-194853/'], [/belgi/i, 'formula-1-moet-chandon-belgian-grand-prix-2026-195495/'], [/hungar|ungher/i, 'formula-1-aws-hungarian-grand-prix-2026-195855/'], [/dutch|olanda/i, 'formula-1-heineken-dutch-grand-prix-2026-197189/'], [/italian|italia/i, 'formula-1-pirelli-gran-premio-d-italia-2026-197348/'], [/spanish|espa|spagna/i, 'formula-1-tag-heuer-gran-premio-de-espana-2026-197920/'], [/azerbai/i, 'formula-1-qatar-airways-azerbaijan-grand-prix-2026-198615/'], [/malaysia|malesia/i, 'formula-1-gulf-air-bahrain-grand-prix-in-malaysia-2026-199005/'], [/singapore/i, 'formula-1-singapore-airlines-singapore-grand-prix-2026-199624/'], [/united states|stati uniti/i, 'formula-1-msc-cruises-united-states-grand-prix-2026-200181/'], [/mexic|messic/i, 'formula-1-gran-premio-de-la-ciudad-de-mexico-2026-200966/'], [/s[aã]o paulo|brazil|brasil/i, 'formula-1-msc-cruises-grande-premio-de-sao-paulo-2026-201395/'], [/las vegas/i, 'formula-1-heineken-las-vegas-grand-prix-2026-201979/'], [/qatar/i, 'formula-1-qatar-airways-qatar-grand-prix-2026-202813/']];
@@ -6242,9 +6370,9 @@ function pirelliOf(ci) {
 }
 const CI_FIELDS = [['laps', 'Numero di giri', 'es. 57'], ['len', 'Lunghezza', 'es. 5,412 km'], ['turns', 'Curve', 'es. 15'], ['dir', 'Senso di giro', 'Orario / Antiorario'], ['drs', 'Zone DRS', 'es. 3'], ['sc', '% Safety Car', 'es. 60%'], ['ovt', 'Possibilità di sorpasso', 'es. Alta / Media / Bassa'], ['pit', 'Tempo percorrenza pit lane', 'es. 21 s'], ['tech', 'Analisi tecnica', 'Descrizione del tracciato, caratteristiche, gomme…'], ['prev', 'Preview', 'Link alla preview']];
 // valori automatici (da F1DB, se importato)
-function circAuto(id) {
-  const e = D.enrich && D.enrich.circ && D.enrich.circ[id]; const o = {};
-  const lr = (M.circ[id] ? M.circ[id].races : []).filter(r => r.done && r.laps).sort((a, b) => b.y - a.y || b.r - a.r)[0]; if (lr) o.laps = String(lr.laps);
+function circAuto(id, races, L) {
+  const e = (!L || !L.to) && D.enrich && D.enrich.circ && D.enrich.circ[id]; const o = {};   // F1DB descrive il tracciato attuale
+  const lr = (races || (M.circ[id] ? M.circ[id].races : [])).filter(r => r.done && r.laps).sort((a, b) => b.y - a.y || b.r - a.r)[0]; if (lr) o.laps = String(lr.laps);
   if (e) { if (e.len) o.len = String(e.len).replace('.', ',') + ' km'; if (e.turns) o.turns = String(e.turns); if (e.dir) o.dir = /ANTI/i.test(e.dir) ? 'Antiorario' : 'Orario'; }
   return o;
 }
@@ -6297,14 +6425,14 @@ function listCard(title, rows, team) {
   if (!rows.length) return '';
   return `<div class="card ccstat"><h3>${title} <span class="mut small">(${rows.length})</span></h3><div class="scroll" style="max-height:340px"><table class="t sortt"><thead><tr><th class="n">Anno</th><th>Pilota</th><th>Scuderia</th></tr></thead><tbody>${rows.map(([d, r]) => { const x = r.res.find(z => z.d === d) || (r.spr || []).find(z => z.d === d) || {}; return `<tr><td class="n"><a class="lk" data-race="${r.key}">${r.y}</a></td><td>${dl(d)}</td><td>${x.c ? cl(x.c, r.y) : ''}</td></tr>`; }).join('')}</tbody></table></div></div>`;
 }
-function circInfoTable(id, ci, info, edit) {
-  const auto = circAuto(id), man = CIRCINFO[id] || {};
+function circInfoTable(id, ci, info, edit, L) {
+  const auto = circAuto(id, ci.races, L), man = L ? L.info || {} : CIRCINFO[id] || {};
   const val = k => man[k] != null && man[k] !== '' ? man[k] : (k === 'prev' ? pirelliOf(ci) : auto[k] || '');
   const ys = info.done.map(r => r.y);
   const fr = info.done.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.y - b.y)[0];
-  const modD = circModDate(id), rec = circRecords(ci, modD);
+  const modD = L ? null : circModDate(id), rec = circRecords(ci, modD);
   const recCell = o => o ? `<b>${esc(o.t)}</b> <span class="small">${dl(o.d)}${o.c ? ' · ' + cl(o.c, o.r.y) : ''} · <a class="lk" data-race="${o.r.key}"${o.tab ? ` data-tab="${o.tab}"` : ''}>${o.r.y}</a></span>` : '<span class="z">—</span>';
-  const rows = [['1ª Edizione', fr ? `<a class="lk" data-race="${fr.key}">${fr.y}</a> <span class="mut small">${esc(fr.name)}${fr.date ? ' · ' + fmtDate(fr.date) : ''}</span>` : '—'], ['Edizioni', `<b>${info.n}</b>`], ['Anni edizioni', esc(yearsSpan(ys)) || '—'], ['Ultima modifica al tracciato', edit ? `<input name="mod" value="${esc(man.mod || '')}" placeholder="es. 2022 oppure 10/04/2022"><div class="small mut">Giri più veloci e gara più veloce contano solo le gare da questa data in poi.</div>` : man.mod ? `<b>${esc(man.mod)}</b> <span class="small mut">· i record qui sotto contano dal ${esc(man.mod)}</span>` : '<span class="z">—</span>'], ['Giro più veloce in gara', recCell(rec.fl)], ['Giro più veloce in qualifica', recCell(rec.q)], ['Gara più veloce', recCell(rec.race)]];
+  const rows = [['1ª Edizione', fr ? `<a class="lk" data-race="${fr.key}">${fr.y}</a> <span class="mut small">${esc(fr.name)}${fr.date ? ' · ' + fmtDate(fr.date) : ''}</span>` : '—'], ['Edizioni', `<b>${info.n}</b>`], ['Anni edizioni', esc(yearsSpan(ys)) || '—'], L ? ['Periodo del layout', edit ? `<div class="row"><input name="lyname" value="${esc(L.name)}" placeholder="Nome" style="flex:2;min-width:120px"><input name="lyfrom" type="number" value="${L.from}" placeholder="Dal" style="width:90px"><input name="lyto" type="number" value="${L.to || ''}" placeholder="oggi" style="width:90px"></div><div class="small mut">Nome, primo e ultimo anno (vuoto = in uso oggi). Edizioni, giri e record qui sotto contano solo le gare di questo periodo.</div>` : `<b>${esc(layPeriod(L))}</b> <span class="small mut">· edizioni, giri e record contano solo le gare di questo periodo</span>`] : ['Ultima modifica al tracciato', edit ? `<input name="mod" value="${esc(man.mod || '')}" placeholder="es. 2022 oppure 10/04/2022"><div class="small mut">Giri più veloci e gara più veloce contano solo le gare da questa data in poi.</div>` : man.mod ? `<b>${esc(man.mod)}</b> <span class="small mut">· i record qui sotto contano dal ${esc(man.mod)}</span>` : '<span class="z">—</span>'], ['Giro più veloce in gara', recCell(rec.fl)], ['Giro più veloce in qualifica', recCell(rec.q)], ['Gara più veloce', recCell(rec.race)]];
   for (const [k, l, ph] of CI_FIELDS) {
     const v = val(k);
     if (edit) rows.push([l, k === 'tech' ? `<textarea name="${k}" rows="5" placeholder="${esc(ph)}">${esc(man[k] || '')}</textarea>` : `<input name="${k}" value="${esc(man[k] || '')}" placeholder="${esc(k === 'prev' ? pirelliOf(ci) : auto[k] || ph)}">`]);
@@ -6321,16 +6449,21 @@ function pageCircuit(main, id) {
   const st = circStats(ci), edit = tabState.circEdit === id;
   const pod = (arr) => arr && arr.length ? arr.map(x => `${dl(x.d)} <span class="mut small">${esc(cName(x.c))}</span>`).join('<br>') : '—';
   const sprs = races.filter(r => r.spr && r.spr.length);
-  const ph = CIRCPH[id];
+  const lays = circLays(id), L = circLaySel(id);
+  const lci = L ? { id, races: ci.races.filter(r => layIn(L, r.y)) } : ci;
+  const linfo = L ? (lci.races.length ? circInfo(lci) : { ...info, done: [], n: 0 }) : info;
+  const ph = L ? L.ph : CIRCPH[id];
+  const layBar = `<div class="laybar">${(lays || []).map(x => `<button class="chip${x === L ? ' on' : ''}" data-lay="${esc(x.k)}">${esc(x.name)} <span class="mut small">${esc(layPeriod(x))}</span></button>`).join('')}<button class="btn sm" id="layNew">＋ Nuovo layout</button></div>`;
   main.innerHTML = `<div class="row" style="justify-content:space-between"><a href="#circuiti" class="small">◀ Tutti i circuiti</a>
-   <label class="small mut">Cambia circuito <select id="chg">${countries.map(k => `<optgroup label="${esc(ctyIt(k))}">${by[k].map(o => `<option value="${esc(o.ci.id)}" ${o.ci.id === id ? 'selected' : ''}>${esc(o.C.loc || o.C.name)} – ${esc(o.C.name)}</option>`).join('')}</optgroup>`).join('')}</select></label></div>
+   <label class="small mut">Cambia circuito <select id="chg">${countries.map(k => `<optgroup label="${ctyFlagE(k)}${esc(ctyIt(k))}">${by[k].map(o => `<option value="${esc(o.ci.id)}" ${o.ci.id === id ? 'selected' : ''}>${ctyFlagE(k)}${esc(o.C.loc || o.C.name)} – ${esc(o.C.name)}</option>`).join('')}</optgroup>`).join('')}</select></label></div>
    <div class="chead"><span class="cy">${info.first}${info.lastY > info.first ? '–' + info.lastY : ''} · ${editions(info.n)}</span>
    <h1>${flagImg(CTY_ISO[C.country])} ${esc(info.gp)}</h1>
    <p class="mut">${esc(C.name)} · ${esc(C.loc)} · ${esc(ctyIt(C.country))}${C.url ? ` · <a href="${esc(C.url)}" target="_blank" rel="noopener">Wikipedia</a>` : ''}</p></div>
    <div class="cinfo"><div class="card cinfol"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">Dati del circuito</h2>${edit ? '' : '<button class="btn sm" id="ciEdit" title="Modifica i dati">✎</button>'}</div>
-     ${edit ? `<form id="ciForm">${circInfoTable(id, ci, info, true)}<p class="small mut">Lascia vuoto un campo per usare il valore automatico (in grigio). Il numero di giri viene dall'ultima edizione disputata; lunghezza, curve e senso arrivano da F1DB se lo importi in Impostazioni; la preview usa la pagina Pirelli della gara.</p><div class="row"><button class="btn sm pri" type="submit">Salva</button><button class="btn sm" type="button" id="ciCancel">Annulla</button></div></form>` : circInfoTable(id, ci, info, false)}</div>
-    <div class="card cinfor">${ph ? `<img class="ciph" src="${esc(ph)}" alt="${esc(C.name)}" data-ciz="1">` : `<div class="ciph none">Nessuna foto del circuito</div>`}
-     <div class="row small" style="margin-top:8px"><label class="btn sm">${ph ? 'Cambia foto' : '＋ Carica foto del circuito'}<input type="file" id="ciPhF" accept="image/*" hidden></label>${ph ? '<button class="btn sm" id="ciPhX">Rimuovi</button>' : ''}</div><div id="ciMsg" class="small"></div></div></div>
+     ${layBar}
+     ${edit ? `<form id="ciForm">${circInfoTable(id, lci, linfo, true, L)}<p class="small mut">Lascia vuoto un campo per usare il valore automatico (in grigio). Il numero di giri viene dall'ultima edizione disputata; lunghezza, curve e senso arrivano da F1DB se lo importi in Impostazioni; la preview usa la pagina Pirelli della gara.</p><div class="row"><button class="btn sm pri" type="submit">Salva</button><button class="btn sm" type="button" id="ciCancel">Annulla</button>${L ? '<button class="btn sm" type="button" id="layDel" style="margin-left:auto">Elimina layout</button>' : ''}</div></form>` : circInfoTable(id, lci, linfo, false, L)}</div>
+    <div class="card cinfor">${L ? `<p class="small mut" style="margin:0 0 6px">Immagine di <b>${esc(L.name)}</b> (${esc(layPeriod(L))})</p>` : ''}${ph ? `<img class="ciph" src="${esc(ph)}" alt="${esc(C.name)}" data-ciz="1">` : `<div class="ciph none">Nessuna ${L ? 'immagine di questo layout' : 'foto del circuito'}</div>`}
+     <div class="row small" style="margin-top:8px"><label class="btn sm">${ph ? (L ? 'Cambia immagine' : 'Cambia foto') : (L ? '＋ Scegli l\'immagine del layout' : '＋ Carica foto del circuito')}<input type="file" id="ciPhF" accept="image/*" hidden></label>${ph ? '<button class="btn sm" id="ciPhX">Rimuovi</button>' : ''}</div><div id="ciMsg" class="small"></div></div></div>
    <h2>Statistiche</h2>
    <div class="ccgrid">
     ${rankCard('Vittorie', st.win)}${rankCard('Podi', st.pod)}${rankCard('Pole position', st.pole)}${rankCard('Top 10', st.t10)}${rankCard('Ritiri', st.ret)}${rankCard('Partecipazioni', st.part)}${rankCard('Driver of the Day', st.dotd)}${rankCard('Fastest Lap', st.fl)}${fpsCard(st.fps, st.fpsBest)}
@@ -6348,13 +6481,21 @@ function pageCircuit(main, id) {
   if ($('#ciCancel')) $('#ciCancel').onclick = () => { tabState.circEdit = null; pageCircuit(main, id); };
   if ($('#ciForm')) $('#ciForm').onsubmit = async e => { e.preventDefault(); const f = e.target, o = {};
     for (const k of [...CI_FIELDS.map(x => x[0]), 'mod']) { const v = f.elements[k] ? f.elements[k].value.trim() : ''; if (v) o[k] = v; }
-    if (Object.keys(o).length) CIRCINFO[id] = o; else delete CIRCINFO[id];
-    await saveCircInfo(); tabState.circEdit = null; pageCircuit(main, id); };
-  $('#ciPhF').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { CIRCPH[id] = await photoFromFile(f); await saveCircPh(); pageCircuit(main, id); } catch (err) { $('#ciMsg').textContent = 'Immagine non leggibile: prova un file JPG o PNG.'; } };
-  if ($('#ciPhX')) $('#ciPhX').onclick = async () => { if (!confirm('Rimuovere la foto del circuito?')) return; delete CIRCPH[id]; await saveCircPh(); pageCircuit(main, id); };
-  const scEl = $('#ciSc'); if (scEl) circScPct(ci).then(o => { if (!scEl.isConnected) return; scEl.className = o.n ? '' : 'mut small';
+    if (L) {
+      const a = +f.elements.lyfrom.value, bv = f.elements.lyto.value.trim(), b = bv ? +bv : null;
+      if (!a || (b && b < a)) { alert('Controlla gli anni del layout: “Dal” deve essere un anno e “Al” non può essere prima di “Dal”.'); return; }
+      delete o.mod; L.info = o; L.name = f.elements.lyname.value.trim() || L.name; L.from = a; L.to = b; await saveCircLay();
+    } else { if (Object.keys(o).length) CIRCINFO[id] = o; else delete CIRCINFO[id]; await saveCircInfo(); }
+    tabState.circEdit = null; pageCircuit(main, id); };
+  main.querySelectorAll('[data-lay]').forEach(b => b.onclick = () => { (tabState.circLay = tabState.circLay || {})[id] = b.dataset.lay; tabState.circEdit = null; pageCircuit(main, id); });
+  $('#layNew').onclick = () => openLayNew(id, () => pageCircuit(main, id));
+  if ($('#layDel')) $('#layDel').onclick = async () => { if (!confirm(`Eliminare il layout “${L.name}” con i suoi dati e la sua immagine?`)) return;
+    CIRCLAY[id] = CIRCLAY[id].filter(x => x !== L); if (!CIRCLAY[id].length) delete CIRCLAY[id]; await saveCircLay(); tabState.circEdit = null; pageCircuit(main, id); };
+  $('#ciPhF').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const im = await photoFromFile(f); if (L) { L.ph = im; await saveCircLay(); } else { CIRCPH[id] = im; await saveCircPh(); } pageCircuit(main, id); } catch (err) { $('#ciMsg').textContent = 'Immagine non leggibile: prova un file JPG o PNG.'; } };
+  if ($('#ciPhX')) $('#ciPhX').onclick = async () => { if (!confirm(L ? 'Rimuovere l\'immagine di questo layout?' : 'Rimuovere la foto del circuito?')) return; if (L) { L.ph = null; await saveCircLay(); } else { delete CIRCPH[id]; await saveCircPh(); } pageCircuit(main, id); };
+  const scEl = $('#ciSc'); if (scEl) circScPct(lci).then(o => { if (!scEl.isConnected) return; scEl.className = o.n ? '' : 'mut small';
     scEl.innerHTML = o.n ? `<b>${Math.round(o.pct)}%</b> <span class="mut small">(Safety Car in ${o.sc} ${o.sc === 1 ? 'gara' : 'gare'} su ${o.n} con dati)</span>` : 'Nessun dato: servono i dati della direzione gara (Impostazioni → OpenF1, dal 2023) o eventi “Safety Car” aggiunti a mano'; });
-  const z = main.querySelector('[data-ciz]'); if (z) z.onclick = () => openImg(CIRCPH[id], C.name);
+  const z = main.querySelector('[data-ciz]'); if (z) z.onclick = () => openImg(ph, C.name + (L ? ' · ' + L.name : ''));
 }
 
 // % di gare con Safety Car: dai dati della direzione gara (OpenF1, dal 2023) e dagli eventi aggiunti a mano
