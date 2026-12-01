@@ -1727,6 +1727,10 @@ async function applySnapshot(o) {
   if (o.circinfo && typeof CIRCINFO !== 'undefined') { Object.assign(CIRCINFO, o.circinfo); await Store.set('circinfo', CIRCINFO); }
   if (o.circph && typeof CIRCPH !== 'undefined') { Object.assign(CIRCPH, o.circph); await Store.set('circph', CIRCPH); }
   if (o.circlay && typeof CIRCLAY !== 'undefined') { Object.assign(CIRCLAY, o.circlay); await Store.set('circlay', CIRCLAY); }
+  // direzione gara: tiene il dato più completo (definitivo o più recente)
+  if (o.of1) for (const [k, v] of Object.entries(o.of1)) { if (!v) continue; const cur = await Store.get('of1:' + k); if (!cur || (v.final && !cur.final) || (!!v.final === !!cur.final && (v.at || 0) > (cur.at || 0))) await Store.set('of1:' + k, v); }
+  // What If salvati: quelli con lo stesso nome vengono sostituiti
+  if (Array.isArray(o.whatifs) && typeof wiLoadSaved === 'function') { const ws = await wiLoadSaved(); for (const w of o.whatifs) { if (!w || !w.name) continue; const i = ws.findIndex(x => x.name === w.name); if (i >= 0) ws[i] = w; else ws.push(w); } await wiStore(); }
   if (o.evlabels && typeof EVLAB !== 'undefined') { EVLAB = Object.assign({ custom: [], ren: {}, col: {} }, o.evlabels); await Store.set('evlabels', EVLAB); applyEvLabels(); }
   if (o.cardph && typeof CARDPH !== 'undefined') { Object.assign(CARDPH, o.cardph); await Store.set('cardph', CARDPH); }
   if (o.photos && typeof PHOTOS !== 'undefined') { Object.assign(PHOTOS, o.photos); await Store.set('photos', PHOTOS); }
@@ -6052,7 +6056,7 @@ function pageSettings(main, dataPage) {
    <div class="row" style="margin-top:10px"><input type="url" id="surl" value="${esc(SET.snapUrl)}" placeholder="https://raw.githubusercontent.com/utente/repo/main/f1-historic.json" style="flex:1;min-width:240px"><button class="btn" id="bSurl">Salva e carica</button></div></div>
   <div class="card"><h2 style="margin-top:0">App</h2><p class="small">${isStandalone() ? 'F1 History è installata come app.' : (deferredPrompt ? 'Puoi installare F1 History sul dispositivo: si apre a schermo intero e funziona anche offline con i dati già scaricati.' : 'Per installarla: su Android/Chrome usa il menu ⋮ → Installa app; su iPhone/iPad apri la pagina in Safari e scegli Condividi → Aggiungi alla schermata Home.')}</p>${deferredPrompt && !isStandalone() ? '<button class="btn pri" id="bInst">Installa F1 History</button>' : ''}<p class="small mut">${navigator.onLine ? 'Online' : 'Offline: vengono mostrati i dati salvati.'} · Versione app ${APP_VERSION}</p></div>
   <div class="card"><h2 style="margin-top:0">Aspetto</h2><div class="row"><label>Tema <select id="theme"><option value="dark">Scuro</option><option value="light" ${SET.theme === 'light' ? 'selected' : ''}>Chiaro</option></select></label></div></div>
-  <div class="card"><h2 style="margin-top:0">Tutorial</h2><p class="small">Una visita guidata delle schermate principali dell'app, passo dopo passo.</p><button class="btn pri" id="bTour">▶ Inizia il tutorial</button></div>
+  <div class="card"><h2 style="margin-top:0">Tutorial</h2><p class="small">Una visita guidata delle schermate principali dell'app, passo dopo passo. Con <b>Rivedi il benvenuto</b> ripeti le finestre che compaiono la prima volta che apri l'app.</p><div class="row"><button class="btn pri" id="bTour">▶ Inizia il tutorial</button><button class="btn" id="bWelc">👋 Rivedi il benvenuto</button></div></div>
   <div class="card"><h2 style="margin-top:0">Ripristino</h2><button class="btn" id="bClr">Cancella tutti i dati salvati</button> <span id="clrmsg" class="small"></span></div>
   <div class="card"><h2 style="margin-top:0">Contatti</h2><p>In questa applicazione troverai i risultati e i dati statistici di tutte le stagioni di Formula 1 dal 1950 ad oggi.</p><p>Se hai qualche idea o suggerimento su cosa aggiungere, modificare o hai dei dati che vorresti condividere con tutti gli altri appassionati di Formula 1, scrivi un'email all'indirizzo qui sotto.</p><div class="mailrow"><a class="lk" href="mailto:alessandro.villani2146@gmail.com?subject=Consiglio%20su%20F1%20History"><b>alessandro.villani2146@gmail.com</b></a><button class="btn sm icb" id="bMail" title="Copia l'indirizzo email" aria-label="Copia l'indirizzo email"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><span id="mailMsg" class="small mut"></span></div><div class="mailrow" style="margin-top:12px"><span><b>RICORDA</b> di mettere la sigla <b>"Consiglio su F1 History"</b> nella sezione oggetto dell'email</span><button class="btn sm icb" id="bSubj" title="Copia la sigla da mettere nell'oggetto" aria-label="Copia la sigla da mettere nell'oggetto"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><span id="subjMsg" class="small mut"></span></div></div>
   <div class="card" id="admCard"><h2 style="margin-top:0">Admin</h2>${isAdmin() ? `<p class="small">🏆 Sei <b>admin</b>: puoi modificare le carte, le foto delle carte e le immagini, e aggiungere eventi, Driver of the Day e Fastest Pit Stop. Il pulsante 🏆 in alto apre la finestra per aggiornare tutti i dati.</p><div class="row"><button class="btn" id="admOut">Togli admin</button></div>` : `<p class="small mut">Inserisci la password per diventare admin e poter modificare le carte, le foto delle carte e le immagini, e aggiungere eventi, Driver of the Day e Fastest Pit Stop.</p><div class="row"><input type="password" id="admPw" inputmode="numeric" autocomplete="off" placeholder="Password" style="max-width:180px"><button class="btn pri" id="admIn">Entra</button></div>`}<div id="admMsg" class="small" style="margin-top:6px"></div></div>`;
@@ -6099,7 +6103,7 @@ function pageSettings(main, dataPage) {
     try { const r = await megaImport(false, t => { m.textContent = t; }); rebuild(); updateChip();
       m.innerHTML = r.found ? `<b>${r.done.length} file importati:</b> ${r.done.map(esc).join(', ')}` : 'Nessun file F1History_….json trovato nella cartella.'; }
     catch (err) { m.textContent = 'Errore: ' + err.message; } b.disabled = false; };
-  $('#bExp').onclick = () => {
+  $('#bExp').onclick = async () => {
     const snap = makeSnapshot(), ys = Object.keys(D.seasons).map(Number).sort((a, b) => a - b);
     let f = ys[0], t = ys[ys.length - 1]; if ($('#exF')) { f = +$('#exF').value; t = +$('#exT').value; if (f > t) [f, t] = [t, f]; }
     const all = f === ys[0] && t === ys[ys.length - 1], inR = y => +y >= f && +y <= t;
@@ -6109,9 +6113,12 @@ function pageSettings(main, dataPage) {
       if (snap.teamimg) snap.teamimg = Object.fromEntries(Object.entries(snap.teamimg).map(([c, o]) => [c, Object.fromEntries(Object.entries(o).filter(([y]) => inR(y)))]).filter(([, o]) => Object.keys(o).length));
       snap.period = [f, t];
     }
+    // direzione gara (OpenF1) delle gare del periodo e What If salvati
+    try { const of1 = {}; for (const [k, v] of await Store.entries()) if (typeof k === 'string' && k.startsWith('of1:') && v && inR(k.slice(4).split('-')[0])) of1[k.slice(4)] = v; if (Object.keys(of1).length) snap.of1 = of1; } catch (e) {}
+    try { const ws = await wiLoadSaved(); if (ws && ws.length) snap.whatifs = ws; } catch (e) {}
     const blob = new Blob([JSON.stringify(snap)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `F1History_${f}-${t}.json`; document.body.appendChild(a); a.click(); a.remove();
-    $('#impmsg').textContent = all ? 'Esportati tutti i dati.' : `Esportate le stagioni dal ${f} al ${t}.`;
+    $('#impmsg').textContent = (all ? 'Esportati tutti i dati' : `Esportate le stagioni dal ${f} al ${t}`) + (snap.of1 ? `, con la direzione gara di ${Object.keys(snap.of1).length} ${Object.keys(snap.of1).length === 1 ? 'gara' : 'gare'}` : '') + (snap.whatifs ? `${snap.of1 ? ' e' : ', con'} ${snap.whatifs.length} What If` : '') + '.';
   };
   $('#imp').onchange = async e => {
     const f = e.target.files[0]; if (!f) return; $('#impmsg').textContent = 'Import in corso…';
@@ -6120,6 +6127,7 @@ function pageSettings(main, dataPage) {
   $('#bSurl').onclick = async () => { SET.snapUrl = $('#surl').value.trim(); saveSet(); if (SET.snapUrl) { $('#impmsg').textContent = 'Caricamento…'; try { await loadSnapUrl(); $('#impmsg').textContent = 'Dati caricati dall\'indirizzo.'; } catch (err) { $('#impmsg').textContent = 'Errore: ' + err.message; } } };
   let armed = false;
   $('#bTour').onclick = () => startTour();
+  $('#bWelc').onclick = () => showWelcome(true);
   $('#bMail').onclick = () => copyTxt('alessandro.villani2146@gmail.com', '#mailMsg', 'Email copiata ✓');
   $('#bSubj').onclick = () => copyTxt('Consiglio su F1 History', '#subjMsg', 'Sigla copiata ✓');
   $('#bClr').onclick = async () => {
@@ -6283,7 +6291,7 @@ Sync.onSeason = () => {
   }, 1500);
 };
 // ---------- PWA ----------
-const APP_VERSION = '3.6';
+const APP_VERSION = '3.8';
 let deferredPrompt = null;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 async function doInstall() {
