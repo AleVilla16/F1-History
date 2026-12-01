@@ -5760,7 +5760,7 @@ const welcomeDone = () => { try { localStorage.setItem(WELCOME_KEY, '1'); } catc
 function showWelcome(force) {
   // le finestre di benvenuto si rivedono finché non vengono chiuse o completate (anche se l'app si ricarica a metà)
   try { if (!force && localStorage.getItem(WELCOME_KEY)) return; } catch (e) {}
-  const open = html => { showModal(html); $('#mbox').classList.add('wbox'); $('#modal').classList.add('wmodal'); };
+  const open = html => { showModal(html); $('#mbox').classList.add('wbox'); $('#modal').classList.add('wmodal'); const x = $('#mbox .x'); if (x) x.remove(); };
   open(`<div class="welcome"><h1 class="wtitle">BENVENUTO</h1>
     <div class="wbody"><img class="wpit" src="${PIT_IMG}" alt="Pit, la mascotte di F1 History">
      <div class="wbubble"><p><b>Ciao, io sono Pit!</b> Ti do il benvenuto tra gli appassionati di Formula 1.</p><p>In questa applicazione troverai i risultati e i dati statistici di tutte le stagioni di Formula 1 dal 1950 ad oggi.</p></div></div>
@@ -6283,7 +6283,7 @@ Sync.onSeason = () => {
   }, 1500);
 };
 // ---------- PWA ----------
-const APP_VERSION = '3.5';
+const APP_VERSION = '3.6';
 let deferredPrompt = null;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 async function doInstall() {
@@ -6325,7 +6325,7 @@ async function init() {
   applyAdmin();
 document.addEventListener('click', e => {
     const t = e.target;
-    if (t.closest('.modal .x') || t.id === 'modal') return closeModal();
+    if ((t.closest('.modal .x') || t.id === 'modal') && !$('#modal').classList.contains('wmodal')) return closeModal();   // il benvenuto si chiude solo con i suoi pulsanti
     if (!isAdmin() && t.closest('[data-timgadd],[data-timgbg],[data-timgdel],[data-tlogoadd],[data-tlogodel],[data-addev],#evEdit,[data-tpe],.compbtn,#ciEdit,#layNew')) { e.preventDefault(); e.stopPropagation(); return; }   // solo admin
     const tla = t.closest('[data-tlogoadd]'); if (tla) { e.preventDefault(); pickTeamLogo(tla.dataset.tlogoadd, () => route()); return; }
     const tld = t.closest('[data-tlogodel]'); if (tld) { e.preventDefault(); if (confirm('Rimuovere il logo?')) { delete TEAMLOGO[tld.dataset.tlogodel]; saveTeamLogos().then(() => route()); } return; }
@@ -6378,7 +6378,7 @@ document.addEventListener('click', e => {
     if (t.closest('#chip')) go('gestione-dati');
     if (t.id === 'newdata') { $('#newdata').hidden = true; route(); }
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); $('nav.menu').classList.remove('open'); $('#menubtn').setAttribute('aria-expanded', 'false'); document.body.classList.remove('navopen'); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#modal').classList.contains('wmodal')) closeModal(); $('nav.menu').classList.remove('open'); $('#menubtn').setAttribute('aria-expanded', 'false'); document.body.classList.remove('navopen'); } });
   // all'apertura dell'app si parte sempre dalla Home
   if ((location.hash || '#home') !== '#home') history.replaceState(null, '', location.pathname + location.search + '#home');
   window.addEventListener('hashchange', route);
