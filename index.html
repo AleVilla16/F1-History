@@ -5755,8 +5755,11 @@ async function adminUpdateAll() {
 // ---------- benvenuto (solo al primo avvio) ----------
 // copia un testo negli appunti e mostra la conferma
 const copyTxt = async (txt, msgSel, okTxt) => { let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select(); try { ok = document.execCommand('copy'); } catch (e2) {} t.remove(); } $(msgSel).textContent = ok ? okTxt : 'Copia non riuscita: tieni premuto sul testo per copiarlo'; setTimeout(() => { const m = $(msgSel); if (m) m.textContent = ''; }, 2500); };
+const WELCOME_KEY = 'f1h-welcome3';
+const welcomeDone = () => { try { localStorage.setItem(WELCOME_KEY, '1'); } catch (e) {} };
 function showWelcome(force) {
-  try { if (!force && localStorage.getItem('f1h-welcome')) return; localStorage.setItem('f1h-welcome', '1'); } catch (e) {}
+  // le finestre di benvenuto si rivedono finché non vengono chiuse o completate (anche se l'app si ricarica a metà)
+  try { if (!force && localStorage.getItem(WELCOME_KEY)) return; } catch (e) {}
   const open = html => { showModal(html); $('#mbox').classList.add('wbox'); $('#modal').classList.add('wmodal'); };
   open(`<div class="welcome"><h1 class="wtitle">BENVENUTO</h1>
     <div class="wbody"><img class="wpit" src="${PIT_IMG}" alt="Pit, la mascotte di F1 History">
@@ -6253,7 +6256,7 @@ async function loadSnapUrl() {
 
 // ---------- modale ----------
 function showModal(html) { $('#mbox').classList.remove('cardbox', 'wbox'); $('#modal').classList.remove('wmodal'); $('#mbox').innerHTML = '<button class="x" aria-label="Chiudi">×</button>' + html; $('#modal').classList.add('open'); }
-function closeModal() { $('#modal').classList.remove('open', 'wmodal'); }
+function closeModal() { if ($('#modal').classList.contains('wmodal')) welcomeDone(); $('#modal').classList.remove('open', 'wmodal'); }
 
 // ---------- sincronizzazione ----------
 let rebuildT = 0;
@@ -6280,7 +6283,7 @@ Sync.onSeason = () => {
   }, 1500);
 };
 // ---------- PWA ----------
-const APP_VERSION = '3.4';
+const APP_VERSION = '3.5';
 let deferredPrompt = null;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 async function doInstall() {
