@@ -2413,6 +2413,7 @@ const XL_ALIAS = {
   dotd: ['pilotadelgiorno', 'driveroftheday', 'dotd'], dotdteam: ['scuderiapilotadelgiorno', 'scuderiadriveroftheday', 'driverofthedayscuderia'],
   pitd: ['pitstoppiuvelocepilota', 'fastestpitstoppilota', 'pitstoppilota', 'sostapiuvelocepilota'], pitc: ['pitstoppiuvelocescuderia', 'fastestpitstopscuderia', 'pitstopscuderia', 'sostapiuvelocescuderia'],
   pitt: ['fastestpitstoptempos', 'pitstoppiuvelocetempos', 'pitstoppiuvelocetempo', 'fastestpitstoptempos', 'fastestpitstoptempo', 'pitstoptempo', 'sostapiuvelocetempo'],
+  xfld: ['fastestlappilota', 'giropiuvelocepilota', 'giroveloce pilota'], xflc: ['fastestlapscuderia', 'giropiuvelocescuderia'], xflt: ['fastestlaptempo', 'giropiuvelocetempo'], xfll: ['fastestlapgiro', 'giropiuvelocegiro'],
   round: ['round', 'gp', 'garan'], name: ['granpremio', 'nome', 'gara', 'race'], date: ['data', 'date'], circuit: ['circuito', 'circuit', 'pista'], city: ['citta', 'city', 'localita'], country: ['nazione', 'paese', 'country'], sprint: ['sprint'],
   session: ['sessione', 'session', 'tipo'], pos: ['pos', 'posizione', 'position'], num: ['n', 'no', 'numero', 'num', 'number'], driver: ['pilota', 'driver'], team: ['scuderia', 'team', 'costruttore'], laps: ['giri', 'laps'], led: ['giriintesta', 'giriinteste', 'lapsled', 'led', 'intesta', 'giriincomando'],
   time: ['tempostato', 'tempo', 'time', 'timeretired', 'stato'], grid: ['griglia', 'grid'], pts: ['punti', 'pts', 'points'], fl: ['giroveloce', 'fastestlap', 'fl'], q1: ['q1'], q2: ['q2'], q3: ['q3'], wins: ['vittorie', 'wins'],
@@ -2566,6 +2567,15 @@ async function importYearXlsx(file, y) {
       t: num && !/giro|lap/i.test(time) ? time : '', fl: xlStr(x.fl) ? { r: null, lap: null, t: xlStr(x.fl) } : null });
     if (!spr && xlStr(x.led) !== '') { s.led = s.led || {}; if (!ledNew.has(r)) { ledNew.add(r); s.led[r] = { at: Date.now(), m: {}, xl: 1 }; } const o = s.led[r]; const n = Math.round(xlNum(x.led) || 0); if (n) o.m[d] = (o.m[d] || 0) + n; }
     if (spr) { rep.spr++; s.races[r].sprintDate = s.races[r].sprintDate || s.races[r].date; } else rep.rows++;
+  }
+  // giro più veloce indicato nel foglio Gare (colonne Fastest Lap – Pilota / Tempo / Giro)
+  for (const g of gare) {
+    const r = Math.round(xlNum(g.round) || 0), nm = xlStr(g.xfld).replace(/\u00a0/g, ' '); if (!r || !nm || !s.res[r]) continue;
+    const d = findD(nm), row = d && s.res[r].find(x => x.d === d);
+    if (!row) { rep.warn.push(`Round ${r}: giro più veloce di “${nm}” non trovato tra i risultati`); continue; }
+    for (const x of s.res[r]) if (x.fl && x.fl.r === 1) x.fl.r = null;
+    row.fl = { r: 1, lap: Math.round(xlNum(g.xfll) || 0) || (row.fl && row.fl.lap) || null, t: xlStr(g.xflt) || (row.fl && row.fl.t) || '' };
+    rep.fl = (rep.fl || 0) + 1;
   }
   for (const L of [s.res, s.spr]) for (const r in L) {
     const nonNum = L[r].filter(x => x.p >= 900); const maxP = Math.max(0, ...L[r].filter(x => x.p < 900).map(x => x.p));
@@ -5629,7 +5639,7 @@ async function doXlImport(file, y, msgEl) {
   try {
     const r = await importYearXlsx(file, y);
     rebuild();
-    msgEl.innerHTML = `<b>Stagione ${y} caricata:</b> ${r.races} gare, ${r.rows} risultati di gara${r.spr ? `, ${r.spr} risultati sprint` : ''}${r.q ? `, ${r.q} righe di qualifica` : ''}.`
+    msgEl.innerHTML = `<b>Stagione ${y} caricata:</b> ${r.races} gare, ${r.rows} risultati di gara${r.spr ? `, ${r.spr} risultati sprint` : ''}${r.q ? `, ${r.q} righe di qualifica` : ''}${r.fl ? `, ${r.fl} giri più veloci` : ''}.`
       + (r.ev ? `<br>${r.ev} eventi di gara importati.` : '') + (r.dotd ? ` ${r.dotd} piloti del giorno.` : '') + (r.pit ? ` ${r.pit} pit stop più veloci.` : '') + (r.photos ? ` ${r.photos} foto di piloti.` : '') + (r.newD.length ? `<br>Piloti nuovi creati: ${r.newD.map(esc).join(', ')}` : '') + (r.newC.length ? `<br>Scuderie nuove create: ${r.newC.map(esc).join(', ')}` : '')
       + ([...new Set(r.warn)].length ? `<br><span class="mut">${[...new Set(r.warn)].map(esc).join('<br>')}</span>` : '')
       + `<br><a class="btn sm" href="#anno-${y}" style="margin-top:6px">Apri la stagione ${y}</a>`;
@@ -6315,7 +6325,7 @@ Sync.onSeason = () => {
   }, 1500);
 };
 // ---------- PWA ----------
-const APP_VERSION = '3.10';
+const APP_VERSION = '3.11';
 let deferredPrompt = null;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 async function doInstall() {
