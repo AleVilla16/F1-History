@@ -6315,7 +6315,7 @@ Sync.onSeason = () => {
   }, 1500);
 };
 // ---------- PWA ----------
-const APP_VERSION = '3.9';
+const APP_VERSION = '3.10';
 let deferredPrompt = null;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 async function doInstall() {
@@ -6878,6 +6878,7 @@ function pageCircuit(main, id) {
      <div class="cgalh"><h2 style="margin:0">Immagini</h2>${L ? `<span class="small mut">${esc(L.name)} · ${esc(layPeriod(L))}</span>` : ''}</div>
      ${ph ? `<img class="ciph" src="${esc(ph)}" alt="${esc(C.name)}" data-ciz="0">` : `<div class="ciph none">Nessuna ${L ? 'immagine di questo layout' : 'immagine del circuito'}</div>`}
      ${phs.length > 1 || phs.length ? `<div class="cthumbs">${phs.map((u, i) => `<div class="cth${i === 0 ? ' on' : ''}"><img src="${esc(u)}" alt="" data-ciz="${i}" loading="lazy">${i ? `<button class="cthb admonly" data-phmain="${i}" title="Metti come principale">★</button>` : ''}<button class="cthb cthx admonly" data-phdel="${i}" title="Rimuovi">✕</button></div>`).join('')}</div>` : ''}
+     ${phs.length > 1 ? `<p class="small mut" style="margin:6px 0 0">${(L ? L.phpin : CIRCPH['_pin_' + id]) ? 'Immagine principale scelta da te (★). <a href="#" class="lk admonly" id="phUnpin">Dalla prossima usa l\'ultima inserita</a>' : 'Immagine principale: l\'ultima inserita. Con ★ ne scegli un\'altra.'}</p>` : ''}
      <div class="row small admonly" style="margin-top:8px"><label class="btn sm">＋ Aggiungi ${phs.length ? 'altre immagini' : 'immagini'}<input type="file" id="ciPhF" accept="image/*" multiple hidden></label></div><div id="ciMsg" class="small"></div></div>`;
   main.innerHTML = `<div class="ctop"><a href="#circuiti" class="small">◀ Tutti i circuiti</a>
    <select id="chg" aria-label="Cambia circuito">${countries.map(k => `<optgroup label="${ctyFlagE(k)}${esc(ctyIt(k))}">${by[k].map(o => `<option value="${esc(o.ci.id)}" ${o.ci.id === id ? 'selected' : ''}>${ctyFlagE(k)}${esc(o.C.loc || o.C.name)} – ${esc(o.C.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
@@ -6916,11 +6917,16 @@ function pageCircuit(main, id) {
   $('#layNew').onclick = () => openLayNew(id, () => pageCircuit(main, id));
   if ($('#layDel')) $('#layDel').onclick = async () => { if (!confirm(`Eliminare il layout “${L.name}” con i suoi dati e la sua immagine?`)) return;
     CIRCLAY[id] = CIRCLAY[id].filter(x => x !== L); if (!CIRCLAY[id].length) delete CIRCLAY[id]; await saveCircLay(); tabState.circEdit = null; pageCircuit(main, id); };
-  const savePhs = async arr => { if (L) { L.phs = arr; delete L.ph; await saveCircLay(); } else { if (arr.length) CIRCPH[id] = arr.length === 1 ? arr[0] : arr; else delete CIRCPH[id]; await saveCircPh(); } pageCircuit(main, id); };
-  $('#ciPhF').onchange = async e => { const fs = [...e.target.files]; if (!fs.length) return; const out = phs.slice();
-    try { for (const [i, f] of fs.entries()) { $('#ciMsg').textContent = `Carico ${i + 1}/${fs.length}…`; out.push(await photoFromFile(f)); } await savePhs(out); } catch (err) { $('#ciMsg').textContent = 'Errore: ' + err.message; } };
-  main.querySelectorAll('[data-phdel]').forEach(b => b.onclick = async e => { e.stopPropagation(); if (!confirm('Rimuovere questa immagine?')) return; const out = phs.slice(); out.splice(+b.dataset.phdel, 1); await savePhs(out); });
-  main.querySelectorAll('[data-phmain]').forEach(b => b.onclick = async e => { e.stopPropagation(); const out = phs.slice(), [x] = out.splice(+b.dataset.phmain, 1); out.unshift(x); await savePhs(out); });
+  // immagine principale: di default l'ultima inserita; se l'admin ne sceglie una con ★ resta quella anche aggiungendone altre
+  const pinned = L ? !!L.phpin : !!CIRCPH['_pin_' + id];
+  const savePhs = async (arr, pin) => { if (L) { L.phs = arr; delete L.ph; if (pin != null) L.phpin = pin; if (!arr.length) delete L.phpin; await saveCircLay(); } else { if (arr.length) CIRCPH[id] = arr.length === 1 ? arr[0] : arr; else delete CIRCPH[id]; if (pin != null) { if (pin) CIRCPH['_pin_' + id] = 1; else delete CIRCPH['_pin_' + id]; } if (!arr.length) delete CIRCPH['_pin_' + id]; await saveCircPh(); } pageCircuit(main, id); };
+  $('#ciPhF').onchange = async e => { const fs = [...e.target.files]; if (!fs.length) return; const nu = [];
+    try { for (const [i, f] of fs.entries()) { $('#ciMsg').textContent = `Carico ${i + 1}/${fs.length}…`; nu.push(await photoFromFile(f)); }
+      nu.reverse();   // la più recente davanti
+      await savePhs(pinned && phs.length ? [phs[0], ...nu, ...phs.slice(1)] : [...nu, ...phs]); } catch (err) { $('#ciMsg').textContent = 'Errore: ' + err.message; } };
+  main.querySelectorAll('[data-phdel]').forEach(b => b.onclick = async e => { e.stopPropagation(); if (!confirm('Rimuovere questa immagine?')) return; const out = phs.slice(); const was0 = +b.dataset.phdel === 0; out.splice(+b.dataset.phdel, 1); await savePhs(out, was0 ? false : null); });
+  main.querySelectorAll('[data-phmain]').forEach(b => b.onclick = async e => { e.stopPropagation(); const out = phs.slice(), [x] = out.splice(+b.dataset.phmain, 1); out.unshift(x); await savePhs(out, true); });
+  if ($('#phUnpin')) $('#phUnpin').onclick = async e => { e.preventDefault(); await savePhs(phs.slice(), false); };
   if ($('#ciCopy')) $('#ciCopy').onclick = () => { const src = (lays || []).find(x => x.k === $('#ciCopyFrom').value); if (!src) return; const f = $('#ciForm'), inf = src.info || {};
     for (const [k] of CI_FIELDS) if (f.elements[k]) f.elements[k].value = inf[k] || '';
     $('#ciCopy').textContent = '✓ Copiati'; setTimeout(() => { const b = $('#ciCopy'); if (b) b.textContent = 'Copia'; }, 1500); };
