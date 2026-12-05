@@ -6364,7 +6364,7 @@ Sync.onSeason = () => {
   }, 1500);
 };
 // ---------- PWA ----------
-const APP_VERSION = '3.12';
+const APP_VERSION = '3.13';
 let deferredPrompt = null;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 async function doInstall() {
@@ -7067,9 +7067,13 @@ function nextRaceUp() {
   return M.races.filter(r => !r.done && r.date && r.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
 }
 // prove libere da OpenF1 (Jolpica non pubblica i tempi delle libere)
-async function loadPractice(race) {
-  const key = 'fp:' + race.key, c = await Store.get(key);
-  if (c && Date.now() - c.at < 20 * 60e3) return c;
+async function loadPractice(race, force, onProg) {
+  const key = 'fp:' + race.key, c = force ? null : await Store.get(key);
+  // cache breve se non ci sono ancora sessioni o se il weekend di gara è in corso, così le prove appena finite si vedono presto
+  const dt = Date.parse(race.date) - Date.now(), wk = dt > -86400e3 && dt < 5 * 86400e3;
+  const ttl = c ? ((!c.sess || !c.sess.length) ? 3 * 60e3 : wk ? 5 * 60e3 : 20 * 60e3) : 0;
+  if (c && Date.now() - c.at < ttl) return c;
+  if (onProg) onProg('');
   const meets = await of1Meetings(race.y), rd = Date.parse(race.date);
   const m = meets.find(x => { const d = Date.parse(x.d); return rd >= d - 86400e3 && rd <= d + 5 * 86400e3; });
   if (!m) return { at: Date.now(), sess: [] };
@@ -7077,6 +7081,7 @@ async function loadPractice(race) {
   const sess = [];
   for (const z of ss) {
     if (z.date_start && Date.parse(z.date_start) > Date.now()) continue;
+    if (onProg) onProg(z.session_name || '');
     let rows = await of1Get(`/session_result?session_key=${z.session_key}`);
     rows = rows.map(x => ({ n: String(x.driver_number), p: +x.position || null, t: Array.isArray(x.duration) ? Math.min(...x.duration.filter(Boolean)) : +x.duration || null, laps: x.number_of_laps || 0 })).filter(x => x.p || x.t);
     if (!rows.length) continue;
@@ -7154,15 +7159,15 @@ AWARD.ppole = ['🏁', 'Pole Position prevista', '#b07de8'];
 AWARD.pspr = ['🏆', 'Vincitore Sprint previsto', '#e2582b'];
 AWARD.pfp = ['⏱', 'Prove libere', '#4a9bf0'];
 const fmtLap = t => { if (!t) return '—'; const m = Math.floor(t / 60), s = t - m * 60; return (m ? m + ':' + (s < 10 ? '0' : '') : '') + s.toFixed(3); };
-async function pagePrediction(main) {
+async function pagePrediction(main, force) {
   const race = nextRaceUp();
   if (!race) { main.innerHTML = '<h1>Prediction</h1><div class="card"><p>Nessuna gara in programma nelle stagioni scaricate. Quando sarà disponibile il calendario della prossima stagione troverai qui le previsioni.</p></div>'; return; }
   const C = D.circuits[race.circ] || {}, yi = M.yi[race.y] || { races: [] };
   main.innerHTML = `<div class="homehead"><span class="cy"><a class="btn sm yrbtn" href="#anno-${race.y}" title="Apri la stagione ${race.y}">${race.y}</a> Prediction · prossima gara · round ${race.r} di ${yi.races.length}</span>
     <h1>${flagImg(CTY_ISO[C.country])} ${esc(race.name)}</h1>
-    <p class="mut">${esc(C.name || '')}${C.loc ? ' · ' + esc(C.loc) : ''} · ${fmtDate(race.date)}${race.hasSpr ? ' · weekend Sprint' : ''}</p></div><div id="predOut">${thinkingMan()}</div>`;
+    <p class="mut">${esc(C.name || '')}${C.loc ? ' · ' + esc(C.loc) : ''} · ${fmtDate(race.date)}${race.hasSpr ? ' · weekend Sprint' : ''}</p></div><div id="predOut">${thinkingMan()}<p class="small mut" id="fpProg" style="text-align:center">Scarico le prove libere da OpenF1…</p></div>`;
   let fp = null, fpErr = '';
-  try { fp = await loadPractice(race); } catch (e) { fpErr = e.message || 'OpenF1 non raggiungibile'; }
+  try { fp = await loadPractice(race, force, n => { const pr = $('#fpProg'); if (pr) pr.textContent = n ? 'Scarico le prove libere da OpenF1: ' + n.replace('Practice', 'Libere') + '…' : 'Cerco il weekend di gara su OpenF1…'; }); } catch (e) { fpErr = e.message || 'OpenF1 non raggiungibile'; }
   if (page !== 'prediction') return;
   const P = predictRace(race, fp), out = $('#predOut'); if (!out) return;
   if (!P) { out.innerHTML = '<div class="card"><p>Servono i risultati di almeno una gara per fare le previsioni: scarica le stagioni in Impostazioni.</p></div>'; return; }
@@ -7180,7 +7185,7 @@ async function pagePrediction(main) {
   const ls = fp && fp.sess && fp.sess.length ? fp.sess[fp.sess.length - 1] : null;
   if (ls) { const b = ls.rows.filter(x => x.t).sort((a, z) => a.t - z.t)[0] || ls.rows.slice().sort((a, z) => (a.p || 99) - (z.p || 99))[0]; const g = P.rows.find(o => grid[o.d] != null && String(grid[o.d]) === b.n);
     fpCard = g ? awardCard('pfp', { d: g.d, c: g.c, y: race.y, big: fmtLap(b.t), sub: `${esc(ls.name)} · ${fp.sess.length} ${fp.sess.length === 1 ? 'sessione usata' : 'sessioni usate'}` }) : awardCard('pfp', null, `<span class="mut small">${esc(ls.name)} scaricata</span>`); }
-  else fpCard = awardCard('pfp', null, `<span class="mut small">${fpErr ? 'OpenF1 non raggiungibile: previsioni solo sulle statistiche' : 'Non ancora disputate: previsioni solo sulle statistiche'}</span>`);
+  else fpCard = awardCard('pfp', null, `<span class="mut small">${fpErr ? 'OpenF1 non raggiungibile: previsioni solo sulle statistiche' : 'Non ancora disputate: previsioni solo sulle statistiche'}</span><br><button class="btn sm" id="fpRetry">Riprova</button>`);
   const bar = (v, col) => `<td class="n" data-sv="${v}"><span class="pbar"><i style="width:${Math.min(100, v).toFixed(1)}%;background:${col}"></i></span>${v.toFixed(1).replace('.', ',')}%</td>`;
   const f2 = v => v == null ? '<span class="z">—</span>' : Math.round(v * 100);
   const fpCell = o => { const x = o.fpd; if (!x || !x.t) return '<td class="n" data-sv=""><span class="z">—</span></td>'; return `<td class="n" data-sv="${x.t}" title="${esc(x.ses)}">${fmtLap(x.t)} <span class="mut small">${x.gap ? '+' + x.gap.toFixed(3) : 'migliore'}</span></td>`; };
@@ -7195,6 +7200,7 @@ async function pagePrediction(main) {
     ${P.rows.slice().sort((a, b) => b.r - a.r).map((o, i) => `<tr><td class="n">${i + 1}</td><td>${avatar(o.d, 22)} ${dl(o.d)}</td><td>${cl(o.c, race.y)}</td>${bar(o.p_q, '#b07de8')}${bar(o.p_r, '#f3cb4a')}${race.hasSpr ? bar(o.p_sp, '#e2582b') : ''}${fpCell(o)}${[o.f, o.carQ, o.carR, o.drQ, o.drR, o.fq, o.fr, o.hist].map(v => `<td class="n" data-sv="${v ?? ''}">${f2(v)}</td>`).join('')}</tr>`).join('')}
     </tbody></table></div>
     <p class="small mut" style="margin-bottom:0">Valori da 0 a 100. Circuito ${P.ctype}. Statistiche della stagione ${P.ref.y} (ultima gara: ${esc(P.ref.name)}), ${P.past} edizioni passate su questo circuito${P.fpN ? `, ${P.fpN} sessioni di prove libere (OpenF1)` : ''}. Pesi: prove libere 42–48% (se disponibili: contano i distacchi dal più veloce in ogni sessione, con le ultime sessioni che pesano di più). Il resto: vettura 20–22%, pilota 12–14%, forma recente 12–14%, storico sul circuito 6–8%; senza prove libere questi pesi si dividono tutto. È una stima statistica, non una certezza.</p></div>`;
+  const rb = $('#fpRetry'); if (rb) rb.onclick = () => pagePrediction(main, true);
   requestAnimationFrame(() => fitNames(main));
 }
 
